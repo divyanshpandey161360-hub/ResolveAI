@@ -1,0 +1,32 @@
+NORTHSTAR STORE
+ACCOUNT SECURITY POLICY
+
+1. Unrequested OTP Messages
+
+If customers receive OTP messages that
+they did not request, they should not
+share the OTP with anyone.
+
+2. Suspicious Account Activity
+
+If customers suspect unauthorized access,
+they should immediately secure their
+account and change their password.
+
+3. Account Compromise
+
+Suspected account compromise must be
+treated as a critical security issue.
+
+The support team must immediately
+escalate such cases to the security team.
+
+4. Password Security
+
+Customers should use strong, unique
+passwords and avoid sharing credentials.
+
+5. Sensitive Information
+
+Support agents must never ask customers
+to disclose their passwords or OTPs.

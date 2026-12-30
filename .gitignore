@@ -1,0 +1,18 @@
+venv/
+.env
+__pycache__/
+*.pyc
+backend/chroma_db/
+backend/resolveai_checkpoints.sqlite
+**/.env
+node_modules/
+frontend/dist/
+# SQLite database and temporary checkpoint files
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal# SQLite database and temporary checkpoint files
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal

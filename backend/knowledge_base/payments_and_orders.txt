@@ -1,0 +1,37 @@
+NORTHSTAR STORE
+PAYMENT AND ORDER POLICY
+
+1. Payment Confirmation
+
+After a successful payment, customers should
+receive an order confirmation through their
+registered email address.
+
+2. Payment Deducted but Order Not Placed
+
+If money has been deducted but an order
+confirmation has not been received, the
+customer should first check their order history.
+
+The customer should retain the payment
+transaction reference for investigation.
+
+Customers should avoid repeatedly attempting
+the same payment while the transaction status
+is uncertain.
+
+The support team must verify the transaction
+before confirming whether a payment was
+successful or reversed.
+
+3. Duplicate Payments
+
+If a customer has been charged more than once
+for the same order, the issue must be referred
+to the billing support team for investigation.
+
+4. Payment Investigation
+
+If a payment remains unresolved, the support
+team should collect the transaction reference
+and escalate the issue to the billing team.
