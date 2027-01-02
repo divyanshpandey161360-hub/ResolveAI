@@ -1,5 +1,6 @@
 
 from fastapi import FastAPI, HTTPException
+from pathlib import Path
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.schemas.ticket_request import TicketCreateRequest
@@ -23,6 +24,9 @@ from app.database.mongo import users_collection
 from app.auth.security import (
     verify_password,
     create_access_token,
+)
+KNOWLEDGE_BASE_DIR = (
+    Path(__file__).resolve().parent.parent / "knowledge_base"
 )
 
 # STEP 1: Create FastAPI application
@@ -335,4 +339,49 @@ def review_ticket(
         "status": updated_ticket["status"]
 
     }
+# GET: Retrieve logged-in support user's profile
 
+@app.get("/auth/me")
+def get_my_profile(
+    current_user: dict = Depends(require_support_user)
+):
+
+    return {
+        "username": current_user.get("username"),
+        "role": current_user.get("role"),
+        "is_active": current_user.get("is_active", True)
+    }
+
+
+# GET: Retrieve knowledge-base documents
+
+@app.get("/knowledge-base")
+def get_knowledge_base(
+    current_user: dict = Depends(require_support_user)
+):
+
+    if not KNOWLEDGE_BASE_DIR.exists():
+        raise HTTPException(
+            status_code=500,
+            detail="Knowledge base directory not found"
+        )
+
+    documents = []
+
+    for file_path in sorted(KNOWLEDGE_BASE_DIR.glob("*.txt")):
+
+        content = file_path.read_text(encoding="utf-8").strip()
+
+        if not content:
+            continue
+
+        documents.append({
+            "filename": file_path.name,
+            "title": file_path.stem.replace("_", " ").title(),
+            "content": content
+        })
+
+    return {
+        "total": len(documents),
+        "documents": documents
+    }

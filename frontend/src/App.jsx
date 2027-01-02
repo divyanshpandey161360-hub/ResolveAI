@@ -76,9 +76,18 @@ const [loginUsername, setLoginUsername] = useState("");
 const [loginPassword, setLoginPassword] = useState("");
 const [loginError, setLoginError] = useState("");
 const [loggingIn, setLoggingIn] = useState(false);
+const [profile, setProfile] = useState(null);
+const [showProfileMenu, setShowProfileMenu] = useState(false);
+const [showWorkspaceMenu, setShowWorkspaceMenu] = useState(false);
+const [showNotifications, setShowNotifications] = useState(false);
+const [knowledgeDocuments, setKnowledgeDocuments] = useState([]);
+const [knowledgeLoading, setKnowledgeLoading] = useState(false);
+const [knowledgeError, setKnowledgeError] = useState("");
+const [knowledgeSearch, setKnowledgeSearch] = useState("");
+const [selectedDocument, setSelectedDocument] = useState(null);
 
 
-    
+
 const loadTickets = useCallback(async () => {
   if (!token) return;
 
@@ -170,6 +179,43 @@ const loadTickets = useCallback(async () => {
     const timer = setTimeout(() => setNotice(""), 4000);
     return () => clearTimeout(timer);
   }, [notice]);
+  useEffect(() => {
+  if (!token) return;
+
+  let ignore = false;
+
+  async function fetchProfile() {
+    try {
+      const response = await fetch(`${API}/auth/me`, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error("Unable to fetch profile");
+      }
+
+      const data = await response.json();
+
+      if (!ignore) {
+        setProfile(data);
+      }
+
+    } catch (error) {
+      if (!ignore) {
+        console.error("Profile loading failed:", error);
+      }
+    }
+  }
+
+  fetchProfile();
+
+  return () => {
+    ignore = true;
+  };
+
+}, [token]);
 
   const selectedTicket = useMemo(
     () => tickets.find((ticket) => ticket.ticket_id === selectedTicketId),
@@ -188,6 +234,13 @@ const loadTickets = useCallback(async () => {
       (ticket) => ticket.classification?.priority === "critical"
     ).length,
   }), [tickets]);
+  const pendingNotifications = tickets
+  .filter((ticket) => ticket.status === "awaiting_human_review")
+  .sort(
+    (a, b) =>
+      new Date(b.created_at || 0) - new Date(a.created_at || 0)
+  )
+  .slice(0, 5);
 
   const filteredTickets = useMemo(() => {
     let result = [...tickets];
@@ -197,6 +250,16 @@ const loadTickets = useCallback(async () => {
         (ticket) => ticket.status === "awaiting_human_review"
       );
     }
+    if (activeView === "responses") {
+  result = result.filter(
+    (ticket) => Boolean(ticket.response?.trim())
+  );
+}
+if (activeView === "critical") {
+  result = result.filter(
+    (ticket) => ticket.classification?.priority === "critical"
+  );
+}
 
     const term = query.trim().toLowerCase();
 
@@ -219,6 +282,21 @@ const loadTickets = useCallback(async () => {
       (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)
     );
   }, [tickets, activeView, query]);
+  const filteredKnowledgeDocuments = useMemo(() => {
+  const term = knowledgeSearch.trim().toLowerCase();
+
+  if (!term) return knowledgeDocuments;
+
+  return knowledgeDocuments.filter((document) =>
+    [
+      document.title,
+      document.filename,
+      document.content
+    ].some((value) =>
+      String(value || "").toLowerCase().includes(term)
+    )
+  );
+}, [knowledgeDocuments, knowledgeSearch]);
 
 const handleLogin = async (event) => {
   event.preventDefault();
@@ -264,6 +342,38 @@ const handleLogout = () => {
   setTickets([]);
   setSelectedTicketId(null);
   setActiveView("overview");
+};
+const loadKnowledgeBase = async () => {
+  setKnowledgeLoading(true);
+  setKnowledgeError("");
+
+  try {
+    const response = await fetch(`${API}/knowledge-base`, {
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    });
+
+    if (response.status === 401) {
+      sessionStorage.removeItem("resolveai_token");
+      setToken("");
+      throw new Error("Session expired. Please log in again.");
+    }
+
+    if (!response.ok) {
+      throw new Error("Unable to load knowledge-base documents.");
+    }
+
+    const data = await response.json();
+
+    setKnowledgeDocuments(data.documents || []);
+    setSelectedDocument(null);
+
+  } catch (err) {
+    setKnowledgeError(err.message || "Could not load documents.");
+  } finally {
+    setKnowledgeLoading(false);
+  }
 };
 
 
@@ -441,14 +551,60 @@ if (!token) {
           </div>
         </div>
 
-        <div className="workspace-switch">
-          <div className="workspace-icon">N</div>
-          <div className="workspace-copy">
-            <strong>Northstar Store</strong>
-            <span>Workspace</span>
-          </div>
-          <ChevronDown size={16} />
+        <div className="workspace-container">
+  <button
+    className="workspace-switch"
+    onClick={() => setShowWorkspaceMenu(!showWorkspaceMenu)}
+    aria-expanded={showWorkspaceMenu}
+  >
+    <div className="workspace-icon">N</div>
+
+    <div className="workspace-copy">
+      <strong>Northstar Store</strong>
+      <span>Workspace</span>
+    </div>
+
+    <ChevronDown size={16} />
+  </button>
+
+  {showWorkspaceMenu && (
+    <div className="workspace-menu">
+      <div className="workspace-menu-heading">
+        <div className="workspace-icon">N</div>
+        <div>
+          <strong>Northstar Store</strong>
+          <span>Active workspace</span>
         </div>
+      </div>
+
+      <div className="workspace-menu-details">
+        <div>
+          <span>Workspace type</span>
+          <strong>Customer Support</strong>
+        </div>
+
+        <div>
+          <span>AI ticket processing</span>
+          <strong className="workspace-enabled">Enabled</strong>
+        </div>
+
+        <div>
+          <span>Knowledge-base documents</span>
+          <strong>4 documents</strong>
+        </div>
+
+        <div>
+          <span>Workspace status</span>
+          <strong className="workspace-enabled">Active</strong>
+        </div>
+      </div>
+
+      <div className="workspace-menu-footer">
+        ResolveAI · Support Intelligence
+      </div>
+    </div>
+  )}
+</div>
 
         <div className="nav-section-label">WORKSPACE</div>
         <nav className="main-nav">
@@ -476,13 +632,30 @@ if (!token) {
 
         <div className="nav-section-label second-label">TOOLS</div>
         <div className="main-nav">
-          <div className="nav-item muted-nav">
-            <MessageSquareText size={18} /> AI responses
-          </div>
-          <div className="nav-item muted-nav">
-            <ShieldCheck size={18} /> Knowledge base
-          </div>
-        </div>
+  <button
+    className={activeView === "responses" ? "nav-item active" : "nav-item"}
+    onClick={() => openView("responses")}
+  >
+    <MessageSquareText size={18} />
+    AI responses
+    <span className="nav-count">
+      {tickets.filter((ticket) => Boolean(ticket.response)).length}
+    </span>
+  </button>
+
+    <button
+  className={activeView === "knowledge" ? "nav-item active" : "nav-item"}
+  onClick={() => {
+  openView("knowledge");
+  loadKnowledgeBase();
+}}
+>
+  <ShieldCheck size={18} />
+  Knowledge base
+  <span className="nav-count">4</span>
+</button>
+
+</div>
 
         <div className="sidebar-bottom">
           <div className="system-status">
@@ -492,14 +665,43 @@ if (!token) {
               <span>ResolveAI API connected</span>
             </div>
           </div>
-          <div className="profile">
-            <div className="avatar">DP</div>
-            <div className="profile-copy">
-              <strong>Support Admin</strong>
-              <span>Administrator</span>
-            </div>
-            <ChevronDown size={16} />
-          </div>
+         <div className="profile-container">
+  <button
+    className="profile profile-button"
+    onClick={() => setShowProfileMenu(!showProfileMenu)}
+  >
+    <div className="avatar">
+      {profile?.username?.slice(0, 2).toUpperCase() || "DP"}
+    </div>
+
+    <div className="profile-copy">
+      <strong>{profile?.username || "Loading profile..."}</strong>
+      <span>{profile?.role || "Support user"}</span>
+    </div>
+
+    <ChevronDown size={16} />
+  </button>
+
+  {showProfileMenu && (
+    <div className="profile-menu">
+      <div className="profile-menu-heading">
+        <strong>{profile?.username}</strong>
+        <span>{profile?.role === "admin" ? "Administrator" : profile?.role}</span>
+      </div>
+
+      <div className="profile-menu-status">
+        Account status: {profile?.is_active ? "Active" : "Inactive"}
+      </div>
+
+      <button
+        className="profile-logout"
+        onClick={handleLogout}
+      >
+        Log out
+      </button>
+    </div>
+  )}
+</div>
         </div>
       </aside>
 
@@ -511,7 +713,13 @@ if (!token) {
               ? "Review queue"
               : activeView === "tickets"
                 ? "All tickets"
-                : "Overview"}
+                : activeView === "responses"
+                  ? "AI Responses"
+                  :activeView === "knowledge"
+                    ? "Knowledge Base"
+                    : activeView === "critical"
+                      ? "Critical Priority"
+                      : "Overview"}
           </div>
           <div className="topbar-actions">
             <div className="api-indicator"><span /> API connected</div>
@@ -526,14 +734,94 @@ if (!token) {
             >
               <RefreshCw size={17} className={refreshing ? "spin" : ""} />
             </button>
-            <button className="icon-button notification-button" aria-label="Notifications">
-              <Bell size={18} />
-              {stats.review > 0 && <i />}
+            <div className="notification-container">
+  <button
+    className="icon-button notification-button"
+    aria-label="Notifications"
+    aria-expanded={showNotifications}
+    onClick={() => setShowNotifications(!showNotifications)}
+    title="Notifications"
+  >
+    <Bell size={18} />
+    {stats.review > 0 && <i />}
+  </button>
+
+  {showNotifications && (
+    <div className="notification-menu">
+      <div className="notification-menu-header">
+        <div>
+          <strong>Notifications</strong>
+          <span>{stats.review} pending reviews</span>
+        </div>
+
+        <button
+          className="notification-close"
+          onClick={() => setShowNotifications(false)}
+        >
+          <X size={17} />
+        </button>
+      </div>
+
+      {pendingNotifications.length === 0 ? (
+        <div className="notification-empty">
+          <CheckCircle2 size={22} />
+          <strong>You're all caught up!</strong>
+          <span>No tickets are awaiting human review.</span>
+        </div>
+      ) : (
+        <div className="notification-list">
+          {pendingNotifications.map((ticket) => (
+            <button
+              key={ticket.ticket_id}
+              className="notification-item"
+              onClick={() => {
+                setActiveView("review");
+                setQuery("");
+                setSelectedTicketId(ticket.ticket_id);
+                setReviewNote("");
+                setShowNotifications(false);
+              }}
+            >
+              <div className="notification-item-top">
+                <span className="notification-label">
+                  Human review required
+                </span>
+
+                <span>{formatDate(ticket.created_at)}</span>
+              </div>
+
+              <strong>
+                {ticket.classification?.issue_summary || ticket.ticket}
+              </strong>
+
+              <span className="notification-ticket">
+                #{ticket.ticket_id.slice(0, 8).toUpperCase()}
+              </span>
             </button>
+          ))}
+        </div>
+      )}
+
+      {stats.review > 5 && (
+        <button
+          className="notification-footer"
+          onClick={() => {
+            openView("review");
+            setShowNotifications(false);
+          }}
+        >
+          View all pending reviews
+        </button>
+      )}
+    </div>
+  )}
+</div>
             <button className="logout-button" onClick={handleLogout}>
               Log out
             </button>
-            <div className="top-avatar">DP</div>
+            <div className="top-avatar">
+            {profile?.username?.slice(0, 2).toUpperCase() || "DP"}
+          </div>
           </div>
         </header>
 
@@ -546,12 +834,25 @@ if (!token) {
                   ? "Review queue"
                   : activeView === "tickets"
                     ? "All tickets"
-                    : "Support overview"}
-              </h1>
+                    : activeView === "responses"
+                      ? "AI Responses"
+                      : activeView === "knowledge"
+                        ? "Knowledge Base"
+
+                        : activeView === "critical"
+                          ? "Critical Priority Tickets"
+                          : "Support overview"}
+                </h1>
               <p>
                 {activeView === "review"
                   ? "Review escalated tickets and make support decisions."
-                  : "Monitor customer conversations, AI triage and support activity."}
+                  : activeView === "responses"
+                    ? "Explore AI-generated customer responses and their supporting sources."
+                    : activeView === "knowledge"
+                      ? "Browse and inspect the policy documents used by ResolveAI."
+                      : activeView === "critical"
+                        ? "Review customer tickets classified as critical priority."
+                        : "Monitor customer conversations, AI triage and support activity."}
               </p>
             </div>
             <button className="primary-button" onClick={() => setShowNewTicket(true)}>
@@ -573,44 +874,183 @@ if (!token) {
           {activeView === "overview" && (
             <section className="stats-grid">
               <StatCard
-                title="Total tickets"
-                value={stats.total}
-                description="All recorded customer tickets"
-                icon={<Inbox size={19} />}
-                tone="blue"
-              />
-              <StatCard
-                title="Awaiting review"
-                value={stats.review}
-                description="Require human attention"
-                icon={<Clock3 size={19} />}
-                tone="amber"
-              />
-              <StatCard
-                title="AI responses ready"
-                value={stats.responseReady}
-                description="Response generated by ResolveAI"
-                icon={<Sparkles size={19} />}
-                tone="violet"
-              />
-              <StatCard
-                title="Critical priority"
-                value={stats.critical}
-                description="Tickets classified as critical"
-                icon={<ShieldCheck size={19} />}
-                tone="rose"
-              />
+  title="Total tickets"
+  value={stats.total}
+  description="All recorded customer tickets"
+  icon={<Inbox size={19} />}
+  tone="blue"
+  onClick={() => openView("tickets")}
+/>
+
+<StatCard
+  title="Awaiting review"
+  value={stats.review}
+  description="Require human attention"
+  icon={<Clock3 size={19} />}
+  tone="amber"
+  onClick={() => openView("review")}
+/>
+
+<StatCard
+  title="AI responses ready"
+  value={stats.responseReady}
+  description="Response generated by ResolveAI"
+  icon={<Sparkles size={19} />}
+  tone="violet"
+  onClick={() => openView("responses")}
+/>
+
+<StatCard
+  title="Critical priority"
+  value={stats.critical}
+  description="Tickets classified as critical"
+  icon={<ShieldCheck size={19} />}
+  tone="rose"
+  onClick={() => openView("critical")}
+/>
             </section>
           )}
+          {activeView === "knowledge" && (
+  <section className="knowledge-section">
 
-          <section className="ticket-section">
+    <div className="knowledge-header">
+      <div>
+        <h2>Policy Documents</h2>
+        <p>Company policies used by ResolveAI's RAG system.</p>
+      </div>
+
+      <button
+        className="secondary-button"
+        onClick={loadKnowledgeBase}
+        disabled={knowledgeLoading}
+      >
+        <RefreshCw
+          size={15}
+          className={knowledgeLoading ? "spin" : ""}
+        />
+        Refresh
+      </button>
+    </div>
+
+    <div className="knowledge-toolbar">
+      <div className="search-box knowledge-search">
+        <Search size={17} />
+
+        <input
+          value={knowledgeSearch}
+          onChange={(event) => setKnowledgeSearch(event.target.value)}
+          placeholder="Search policy documents..."
+        />
+
+        {knowledgeSearch && (
+          <button onClick={() => setKnowledgeSearch("")}>
+            <X size={15} />
+          </button>
+        )}
+      </div>
+
+      <span className="knowledge-count">
+        {filteredKnowledgeDocuments.length} of {knowledgeDocuments.length} documents
+      </span>
+    </div>
+
+    {knowledgeLoading ? (
+      <div className="knowledge-message">
+        <RefreshCw size={20} className="spin" />
+        Loading policy documents...
+      </div>
+    ) : knowledgeError ? (
+      <div className="knowledge-message knowledge-error">
+        {knowledgeError}
+        <button className="secondary-button" onClick={loadKnowledgeBase}>
+          Retry
+        </button>
+      </div>
+    ) : filteredKnowledgeDocuments.length === 0 ? (
+      <div className="knowledge-message">
+        No matching policy documents found.
+      </div>
+    ) : (
+      <div className="knowledge-grid">
+        {filteredKnowledgeDocuments.map((document) => (
+          <button
+            key={document.filename}
+            className={`knowledge-card ${
+              selectedDocument?.filename === document.filename
+                ? "selected"
+                : ""
+            }`}
+            onClick={() => setSelectedDocument(document)}
+          >
+            <div className="knowledge-card-icon">
+              <ShieldCheck size={21} />
+            </div>
+
+            <h3>{document.title}</h3>
+
+            <span className="knowledge-filename">
+              {document.filename}
+            </span>
+
+            <span className="knowledge-card-footer">
+              {document.content.length.toLocaleString()} characters
+              <ArrowUpRight size={16} />
+            </span>
+          </button>
+        ))}
+      </div>
+    )}
+
+    {selectedDocument && (
+      <div className="document-reader">
+        <div className="document-reader-header">
+          <div>
+            <span className="drawer-kicker">POLICY DOCUMENT</span>
+            <h2>{selectedDocument.title}</h2>
+            <span className="knowledge-filename">
+              {selectedDocument.filename}
+            </span>
+          </div>
+
+          <button
+            className="icon-button"
+            onClick={() => setSelectedDocument(null)}
+            aria-label="Close document"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="document-content">
+          {selectedDocument.content}
+        </div>
+      </div>
+    )}
+
+  </section>
+)}
+
+          {activeView !== "knowledge" && (
+  <section className="ticket-section">
             <div className="section-heading">
               <div>
-                <h2>{activeView === "review" ? "Pending human reviews" : "Ticket queue"}</h2>
+                <h2>
+                  {activeView === "review"
+                    ? "Escalations waiting for a support decision"
+                    : activeView === "responses"
+                      ? "Customer tickets with responses generated by ResolveAI"
+                      : activeView === "critical"
+                        ? "Customer tickets classified as critical priority"
+                        : "Customer issues processed by your AI support workflow"}
+                </h2>
                 <p>
                   {activeView === "review"
                     ? "Escalations waiting for a support decision"
-                    : "Customer issues processed by your AI support workflow"}
+                    : activeView === "responses"
+                      ? "Customer tickets with responses generated by ResolveAI"
+                      : activeView === "critical"
+                        ? "Customer tickets classified as critical priority"
+                        : "Customer issues processed by your AI support workflow"}
                 </p>
               </div>
               <button
@@ -715,7 +1155,7 @@ if (!token) {
               <span>Showing {filteredTickets.length} of {tickets.length} tickets</span>
               <span>Live data from MongoDB</span>
             </div>
-          </section>
+          </section>)}
 
           <footer className="page-footer">
             <span>© 2026 ResolveAI</span>
@@ -889,17 +1329,26 @@ if (!token) {
   );
 }
 
-function StatCard({ title, value, description, icon, tone }) {
+function StatCard({ title, value, description, icon, tone, onClick }) {
   return (
-    <div className="stat-card">
-      <div className={`stat-icon ${tone}`}>{icon}</div>
+    <button
+      type="button"
+      className="stat-card"
+      onClick={onClick}
+      aria-label={`${title}: ${value}. ${description}`}
+    >
+      <div className={`stat-icon ${tone}`}>
+        {icon}
+      </div>
+
       <div className="stat-copy">
         <span>{title}</span>
         <strong>{value}</strong>
         <small>{description}</small>
       </div>
+
       <ArrowUpRight className="stat-arrow" size={17} />
-    </div>
+    </button>
   );
 }
 
